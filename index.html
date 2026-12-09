@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My medications | SMART Patient App</title>
+  <title>Active medications | SMART Patient App</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <style>
     :root {
@@ -177,17 +177,17 @@
 <body>
   <main>
     <header>
-      <h1 id="page-heading">My medications</h1>
+      <h1 id="page-heading">Active medications</h1>
       <a href="./" id="sign-out" class="btn btn-secondary" hidden>Sign out</a>
     </header>
 
     <div id="loading" class="status-box" role="status" aria-live="polite" hidden>
-      Loading your medications…
+      Loading your active medications…
     </div>
 
     <section id="signed-out" class="card" aria-labelledby="signed-out-heading">
       <h2 id="signed-out-heading">Signed out</h2>
-      <p>Sign in as the patient to see your medications from the SMART sandbox.</p>
+      <p>Sign in as the patient to see your active medications from the SMART sandbox.</p>
       <ul class="nav-links">
         <li><a href="./launch.html">Sign in</a></li>
         <li><a href="./health.html">Health check</a></li>
@@ -195,10 +195,10 @@
     </section>
 
     <section id="medications-section" class="card" aria-labelledby="medications-heading" hidden>
-      <h2 id="medications-heading">Medications</h2>
+      <h2 id="medications-heading">Active medications</h2>
 
       <p id="meds-empty" class="status-box" hidden>
-        No medications recorded for this patient.
+        No active medications recorded for this patient.
       </p>
 
       <ul id="med-list" class="med-list" hidden></ul>
@@ -220,7 +220,7 @@
 
     FHIR.oauth2.ready()
       .then(function (client) {
-        return loadMedications(client);
+        return loadActiveMedications(client);
       })
       .catch(function (error) {
         document.getElementById("loading").hidden = true;
@@ -238,9 +238,10 @@
       location.href = "./";
     });
 
-    // Fetches R4 MedicationRequest resources for the signed-in patient.
-    function loadMedications(client) {
-      var query = "MedicationRequest?patient=" + encodeURIComponent(client.patient.id) + "&_count=100";
+    // Fetches R4 MedicationRequest resources for the signed-in patient and keeps only active ones.
+    function loadActiveMedications(client) {
+      var query = "MedicationRequest?patient=" + encodeURIComponent(client.patient.id)
+        + "&status=active&_count=100";
 
       return client.request(query)
         .then(function (bundle) {
@@ -250,16 +251,18 @@
           document.getElementById("medications-section").hidden = false;
 
           var entries = Array.isArray(bundle && bundle.entry) ? bundle.entry : [];
-          var meds = entries
+          var activeMeds = entries
             .map(function (entry) { return entry && entry.resource; })
-            .filter(function (res) { return res && res.resourceType === "MedicationRequest"; });
+            .filter(function (res) {
+              return res && res.resourceType === "MedicationRequest" && res.status === "active";
+            });
 
-          if (meds.length === 0) {
+          if (activeMeds.length === 0) {
             document.getElementById("meds-empty").hidden = false;
             return;
           }
 
-          renderMedications(meds);
+          renderMedications(activeMeds);
         })
         .catch(function (error) {
           document.getElementById("loading").hidden = true;
@@ -269,7 +272,7 @@
         });
     }
 
-    // Renders the list of MedicationRequest resources.
+    // Renders the list of active MedicationRequest resources.
     function renderMedications(meds) {
       var listNode = document.getElementById("med-list");
       listNode.innerHTML = "";
@@ -314,12 +317,9 @@
       return "Unnamed medication";
     }
 
-    // Formats status, authored date, and dosage instructions when present.
+    // Formats authored date and dosage instructions when present.
     function formatMedicationMeta(med) {
-      var parts = [];
-      if (med && med.status) {
-        parts.push("Status: " + med.status);
-      }
+      var parts = ["Status: active"];
       if (med && med.authoredOn) {
         parts.push("Authored: " + formatDate(med.authoredOn));
       }
